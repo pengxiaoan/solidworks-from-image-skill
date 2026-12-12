@@ -1,0 +1,85 @@
+"""CLI for single-image reconstruction. Use a separate, new output directory for each run."""
+import argparse
+from pathlib import Path
+import sys
+sys.dont_write_bytecode = True
+
+def cli():
+    parser = argparse.ArgumentParser(description="SOLIDWORKS 单图建模")
+    items = parser.add_subparsers(dest="cmd",required=True)
+    items.add_parser("doctor",help="检查环境，不启动 CAD")
+    items.add_parser("selftest",help="离线识图、参数和几何回归检查")
+    report = items.add_parser("review",help="目检后写入核对记录和本地 HTML 报告")
+    report.add_argument("input",type=Path,help="本轮 build 输出目录")
+    report.add_argument("--note",required=True,help="实际目检结论与剩余问题")
+    report.add_argument("--trace",type=Path,help="可选的同源 trace 目录")
+    for cmd,title in [("trace","提取单平面轮廓"),("check","校验方案，不启动 CAD"),("build","生成并重新打开原生零件")]:
+        p = items.add_parser(cmd,help=title)
+        p.add_argument("input",type=Path,help="图像" if cmd=="trace" else "plan.json")
+        p.add_argument("--out",required=True,type=Path,help="新目录或空目录")
+        if cmd=="trace":
+            p.add_argument("--name",default="ImagePart")
+            scale = p.add_mutually_exclusive_group()
+            scale.add_argument("--width",type=float,help="轮廓外接框水平总宽 mm")
+            scale.add_argument("--span",nargs=5,type=float,metavar=("X1","Y1","X2","Y2","MM"))
+            scale.add_argument("--quad",nargs=8,type=float,help="已知矩形左上、右上、右下、左下四角像素坐标")
+            p.add_argument("--face-size",nargs=2,type=float,metavar=("W","H"),help="用于 --quad 的真实矩形尺寸 mm")
+            p.add_argument("--crop",nargs=4,type=int,metavar=("X","Y","W","H"))
+            p.add_argument("--thickness",type=float)
+            p.add_argument("--patterns",action="store_true",help="尝试把同径圆孔归为同心均布组或四角孔组")
+            p.add_argument("--turn",action="store_true",help="水平轴回转件的对称实心侧影")
+            p.add_argument("--bore",type=float,help="回转件已知轴向通孔直径 mm")
+            p.add_argument("--snap",type=float,default=0,help="像素拟合取整步长 mm")
+            p.add_argument("--lines",action="store_true",help="分离的闭合线稿，默认实心剪影")
+            p.add_argument("--threshold",type=int,help="指定灰度阈值，默认 Otsu")
+            p.add_argument("--min-area",type=float,default=40,help="最小孔面积 px²")
+            p.add_argument("--tolerance",type=float,default=1.8,help="轮廓容差 px")
+        if cmd=="build":
+            p.add_argument("--year",type=int,help="已装版本年份，默认连接当前版本")
+            p.add_argument("--rgb",type=int,nargs=3,metavar=("R","G","B"))
+            p.add_argument("--export",nargs="+",default=[],choices=["step","stl","iges","x_t"])
+            p.add_argument("--no-define",action="store_true",help="跳过自动约束，保留可编辑草图并标为需复核")
+    args = parser.parse_args()
+    from plan import read_json,prepare,require
+    if args.cmd=="selftest":
+        import unittest,selftest
+        suite = unittest.defaultTestLoader.loadTestsFromModule(selftest)
+        if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+            sys.exit(1)
+        return
+    if args.cmd=="review":
+        from summary import report
+        report(args.input,args.note,args.trace)
+        return
+    if args.cmd=="doctor":
+        import shapely,cv2,numpy,PIL,os
+        print(sys.executable,"OpenCV",cv2.__version__,"Shapely",shapely.__version__,"NumPy",numpy.__version__,"Pillow",PIL.__version__)
+        if os.name != "nt":
+            print("离线模式，可用 trace 和 check")
+            return
+        from native import backend_path
+        print("backend",backend_path())
+        sys.path.insert(0,str(backend_path()))
+        from sw_preflight import run_preflight
+        run_preflight(allow_install=False)
+        from sw_process import solidworks_processes
+        print("SOLIDWORKS preflight OK, processes",solidworks_processes())
+        return
+    if args.cmd=="trace":
+        from recognize import trace
+        trace(args)
+        return
+    if args.cmd=="build" and args.rgb:
+        require(all(0 <= v <= 255 for v in args.rgb),"RGB 分量应在 0 到 255 之间")
+    job,dest = prepare(read_json(args.input),args.out)
+    print("XYZ mm",*[round(v,4) for v in job["size_mm"]],"V mm3",round(job["volumes_mm3"][-1],4),dest,flush=True)
+    if args.cmd=="build":
+        from native import build
+        build(job,dest,args)
+
+if __name__=="__main__":
+    try:
+        cli()
+    except Exception as e:
+        print(type(e).__name__,str(e),file=sys.stderr)
+        sys.exit(1)
