@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "name": "Flange",
+  "mode": "dimensioned",
+  "units": "mm",
+  "source": {
+    "image": "教学示例，数值只适用于此例",
+    "view": "前视及剖面"
+  },
+  "assumptions": [],
+  "params": {
+    "OD": {
+      "value": 100,
+      "source": "drawing"
+    },
+    "T": {
+      "value": 8,
+      "source": "drawing"
+    },
+    "Hub": {
+      "value": 46,
+      "source": "drawing"
+    },
+    "H": {
+      "value": 12,
+      "source": "drawing"
+    },
+    "Bore": {
+      "value": 26,
+      "source": "drawing"
+    },
+    "PCD": {
+      "value": 76,
+      "source": "drawing"
+    },
+    "D": {
+      "value": 8,
+      "source": "drawing"
+    },
+    "N": {
+      "value": 6,
+      "source": "drawing"
+    }
+  },
+  "features": [
+    {
+      "name": "法兰盘",
+      "op": "base",
+      "depth": "=T",
+      "profiles": [
+        {
+          "type": "circle",
+          "d": "=OD"
+        }
+      ]
+    },
+    {
+      "name": "轴台",
+      "op": "boss",
+      "depth": "=H",
+      "profiles": [
+        {
+          "type": "circle",
+          "d": "=Hub"
+        }
+      ]
+    },
+    {
+      "name": "中心孔",
+      "op": "cut",
+      "depth": "through",
+      "profiles": [
+        {
+          "type": "circle",
+          "d": "=Bore"
+        }
+      ]
+    },
+    {
+      "name": "安装孔组",
+      "op": "cut",
+      "depth": "through",
+      "profiles": [
+        {
+          "type": "circle",
+          "d": "=D",
+          "pattern": {
+            "kind": "polar",
+            "radius": "=PCD/2",
+            "count": "=N"
+          }
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "size": [
+      "=OD",
+      "=OD",
+      "=T+H"
+    ]
+  }
+}
