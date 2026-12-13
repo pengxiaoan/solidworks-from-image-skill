@@ -1,0 +1,4 @@
+interface:
+  display_name: "SOLIDWORKS 单图建模"
+  short_description: "从照片、草图或工程图生成可编辑的 SOLIDWORKS 零件，标记估算尺寸并复核几何"
+  default_prompt: "使用 $solidworks-from-image 将这张图建成 SOLIDWORKS 原生模型，标明推测尺寸并给出预览。"
