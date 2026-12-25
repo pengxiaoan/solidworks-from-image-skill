@@ -1,4 +1,4 @@
 interface:
-  display_name: "SOLIDWORKS 单图建模"
-  short_description: "从照片、草图或工程图生成可编辑的 SOLIDWORKS 零件，标记估算尺寸并复核几何"
-  default_prompt: "使用 $solidworks-from-image 将这张图建成 SOLIDWORKS 原生模型，标明推测尺寸并给出预览。"
+  display_name: "SOLIDWORKS 单图与多角度建模"
+  short_description: "从单图、多角度照片或图纸重建 SOLIDWORKS 零件，核对孔位、台阶和估算尺寸"
+  default_prompt: "使用 $solidworks-from-image 根据所附图片重建 SOLIDWORKS 零件，联合核对各视图，标出估算尺寸并给出预览。"

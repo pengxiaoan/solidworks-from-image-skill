@@ -1,18 +1,34 @@
-"""CLI for single-image reconstruction. Use a separate, new output directory for each run."""
+"""Image reconstruction. Use a separate, new output directory for each run."""
 import argparse
 from pathlib import Path
 import sys
 sys.dont_write_bytecode = True
 
 def cli():
-    parser = argparse.ArgumentParser(description="SOLIDWORKS 单图建模")
+    parser = argparse.ArgumentParser(description="SOLIDWORKS 单图与多角度照片建模")
     items = parser.add_subparsers(dest="cmd",required=True)
     items.add_parser("doctor",help="检查环境，不启动 CAD")
     items.add_parser("selftest",help="离线识图、参数和几何回归检查")
+    multi = items.add_parser("multiview",help="对齐正面与侧面、顶底面、背面照片，生成可编辑方案")
+    for view,title in [("front","正面"),("back","背面"),("right","右面"),("left","左面"),
+                       ("top","顶面"),("bottom","底面")]:
+        multi.add_argument("--"+view,required=view=="front",type=Path,help=title+"轮廓照片")
+    multi.add_argument("--out",required=True,type=Path,help="新目录或空目录")
+    multi.add_argument("--name",default="MultiViewPart")
+    multi.add_argument("--width",type=float,help="实测正面总宽 mm")
+    multi.add_argument("--thickness",type=float,help="实测前后总厚 mm")
+    multi.add_argument("--max-error",type=float,default=.03,help="视图间相对偏差上限，默认 0.03")
+    multi.add_argument("--patterns",action="store_true",help="拟合正面单组规则孔阵列")
+    multi.add_argument("--threshold",type=int,help="全部照片的分割阈值，默认各自自适应")
+    multi.add_argument("--min-area",type=float,default=40,help="最小孔面积 px²")
+    multi.add_argument("--tolerance",type=float,default=1.8,help="轮廓拟合像素容差")
+    hull = items.add_parser("hull",help="已知方位角的环拍轮廓重建参考 STL")
+    hull.add_argument("input",type=Path,help="环拍照片与角度清单 JSON")
+    hull.add_argument("--out",required=True,type=Path,help="新目录或空目录")
     report = items.add_parser("review",help="目检后写入核对记录和本地 HTML 报告")
     report.add_argument("input",type=Path,help="本轮 build 输出目录")
     report.add_argument("--note",required=True,help="实际目检结论与剩余问题")
-    report.add_argument("--trace",type=Path,help="可选的同源 trace 目录")
+    report.add_argument("--trace",type=Path,help="可选的同源 trace 或 multiview 目录")
     for cmd,title in [("trace","提取单平面轮廓"),("check","校验方案，不启动 CAD"),("build","生成并重新打开原生零件")]:
         p = items.add_parser(cmd,help=title)
         p.add_argument("input",type=Path,help="图像" if cmd=="trace" else "plan.json")
@@ -42,10 +58,19 @@ def cli():
     args = parser.parse_args()
     from plan import read_json,prepare,require
     if args.cmd=="selftest":
-        import unittest,selftest
-        suite = unittest.defaultTestLoader.loadTestsFromModule(selftest)
+        import unittest,selftest,test_multiview,test_hull
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(module)
+                                   for module in (selftest,test_multiview,test_hull))
         if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
             sys.exit(1)
+        return
+    if args.cmd=="multiview":
+        from multiview import reconstruct
+        reconstruct(args)
+        return
+    if args.cmd=="hull":
+        from hull import reconstruct
+        reconstruct(args)
         return
     if args.cmd=="review":
         from summary import report
@@ -55,7 +80,7 @@ def cli():
         import shapely,cv2,numpy,PIL,os
         print(sys.executable,"OpenCV",cv2.__version__,"Shapely",shapely.__version__,"NumPy",numpy.__version__,"Pillow",PIL.__version__)
         if os.name != "nt":
-            print("离线模式，可用 trace 和 check")
+            print("离线模式，可用 trace、multiview、hull 和 check")
             return
         from native import backend_path
         print("backend",backend_path())
