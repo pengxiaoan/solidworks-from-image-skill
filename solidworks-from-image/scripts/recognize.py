@@ -154,7 +154,7 @@ def fit(contour, ratio, inner, tol):
     return {"type":"poly","points":polygon[:,0,:].tolist(),"x":0,"y":0},{"poly_tolerance_px":tol}
 
 
-def trace(args):
+def trace(args, quiet=False):
     require(math.isfinite(args.snap) and args.snap>=0 and 0<args.tolerance<100 and args.min_area>=1,
             "检查取整步长、像素容差和最小面积")
     gray,scale,anchor,meta = load(args)
@@ -254,6 +254,8 @@ def trace(args):
     Image.fromarray(cv.cvtColor(overlay,cv.COLOR_BGR2RGB)).save(dest/"overlay.png")
     write_json(dest/"trace.json",dict(mm_per_pixel=scale,origin_px=[cx,cy],threshold=threshold,
                mode="lines" if args.lines else "filled",snap_mm=args.snap,warnings=warnings,profiles=shapes_log))
+    if quiet:
+        return
     print("reference",len(shapes)-1,"openings",*[round(v,4) for v in job["size_mm"]],"mm",dest)
     for w in assumptions+warnings:
         print("-",w)
