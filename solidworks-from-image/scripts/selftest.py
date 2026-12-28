@@ -1,14 +1,18 @@
-"""Offline regression tests for single-image geometry. Never opens a CAD session."""
+"""Offline regression tests for single-image geometry and motion transfer."""
+import csv
 import math
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from plan import analyze,compile_plan,number,read_json,Image
+from plan import analyze,compile_plan,number,read_json,write_json,Image
 from recognize import trace,np
+from grip import project
 
 class Tests(unittest.TestCase):
     def fixture(self,pixels,**opts):
@@ -94,6 +98,63 @@ class Tests(unittest.TestCase):
         raw["params"]["PCD"]["value"]=14
         with self.assertRaisesRegex(ValueError,"重叠"):
             analyze(compile_plan(raw))
+
+class GripTests(unittest.TestCase):
+    @staticmethod
+    def fixture(angles):
+        # Rotate both segments through the ±180° boundary in the camera frame.
+        def tip(origin,deg):
+            rad=math.radians(deg)
+            return [origin[0]+20*math.cos(rad),origin[1]+20*math.sin(rad)]
+        a,p=[70,60],[35,35]
+        tracks=[]
+        for i,angle in enumerate(angles):
+            camera=150+12*i
+            tracks.append(dict(A=a,C=tip(a,camera+angle),P=p,Q=tip(p,camera)))
+        return dict(width=120,height=100,fps=30,frame_count=len(tracks),tracks=tracks,
+                    angle_deg=[999]*len(tracks),smooth_deg=[999]*len(tracks))
+
+    def test_relative_angle_and_smoothing(self):
+        raw,smooth=project(self.fixture([170,175,180,185,190]))
+        np.testing.assert_allclose(raw,[170,175,180,185,190])
+        np.testing.assert_allclose(smooth,[171.875,175.3125,180,184.6875,188.125])
+
+    def test_drive_cli(self):
+        from sw_image import cli
+        with tempfile.TemporaryDirectory() as tmp:
+            src,out=Path(tmp)/"轨迹.json",Path(tmp)/"out"
+            write_json(src,self.fixture([-10,10,30,50,70]))
+            argv=["sw_image.py","grip-drive",str(src),"--observed","0","60",
+                  "--target","58","117","--out",str(out)]
+            with patch.object(sys,"argv",argv),redirect_stdout(StringIO()):
+                cli()
+            mapped=read_json(out/"drive.json")
+            np.testing.assert_allclose([mapped[0],mapped[2],mapped[-1]],[58,87.5,117])
+            self.assertEqual(read_json(out/"mapping.json")["clipped_indices"],[0,4])
+            with (out/"drive.csv").open(encoding="utf-8-sig",newline="") as f:
+                rows=list(csv.DictReader(f))
+            self.assertEqual([int(r["limited"]) for r in rows],[1,0,0,0,1])
+            self.assertAlmostEqual(float(rows[2]["seconds"]),2/30)
+
+    def test_unreliable_tracks(self):
+        data=self.fixture([0,5,10,15,20])
+        data["tracks"][1]["Q"]=[36,36]
+        with self.assertRaisesRegex(ValueError,"方向基线"):
+            project(data)
+        with self.assertRaisesRegex(ValueError,"角度跳变"):
+            project(self.fixture([0,5,80,85,90]))
+
+    def test_invalid_coordinate_location(self):
+        for bad in [None,["1",1],[0,False],[120,55],[40,float("nan")]]:
+            data=self.fixture([0,1,2,3,4])
+            data["tracks"][2]["C"]=bad
+            with self.assertRaisesRegex(ValueError,"帧索引 2 的 C"):
+                project(data)
+        data=self.fixture([0,1,2,3,4])
+        del data["tracks"][3]["Q"]
+        with self.assertRaisesRegex(ValueError,"帧索引 3 的 Q"):
+            project(data)
+
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

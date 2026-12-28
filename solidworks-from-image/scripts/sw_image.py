@@ -5,10 +5,36 @@ import sys
 sys.dont_write_bytecode = True
 
 def cli():
-    parser = argparse.ArgumentParser(description="SOLIDWORKS 单图与多角度照片建模")
+    parser = argparse.ArgumentParser(description="SOLIDWORKS 多视图建模、六杆反推与实拍抓握重建")
     items = parser.add_subparsers(dest="cmd",required=True)
     items.add_parser("doctor",help="检查环境，不启动 CAD")
     items.add_parser("selftest",help="离线识图、参数和几何回归检查")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"examples"/"openhand"))
+    import rerun
+    rerun.configure(items.add_parser("openhand",help="用随包实拍与标注复现双推杆机械手整机"))
+    tracker = items.add_parser("grip-track",help="按手标关键帧双向跟踪近节和推杆的四点轨迹")
+    tracker.add_argument("input",type=Path,help="本地等帧率视频")
+    tracker.add_argument("--anchors",type=Path,required=True,help="含首末帧的四点标注 JSON")
+    tracker.add_argument("--out",type=Path,required=True,help="新目录或空目录")
+    grip = items.add_parser("grip-drive",help="将推杆和近节的四点实拍轨迹转换为参考装配的驱动曲线")
+    grip.add_argument("input",type=Path,help="逐帧像素坐标 tracking.json")
+    grip.add_argument("--observed",type=float,nargs=2,required=True,metavar=("OPEN","CLOSED"),help="画面张开和闭合时的相对投影角，单位度")
+    grip.add_argument("--target",type=float,nargs=2,required=True,metavar=("OPEN","CLOSED"),help="参考装配可用的张开和闭合角，单位度")
+    grip.add_argument("--out",type=Path,required=True,help="新目录或空目录")
+    link = items.add_parser("linkage",help="从固定侧视标记视频拟合平面六杆，留出尾段验证")
+    link.add_argument("input",type=Path,help="等帧率视频")
+    link.add_argument("--seeds",type=Path,required=True,help="首帧 A B C D E F G T 像素坐标 JSON")
+    link.add_argument("--base-mm",type=float,required=True,help="固定铰 A、B 的中心距 (mm)")
+    link.add_argument("--holdout",type=int,default=30,help="末尾几帧不参与拟合，默认 30")
+    link.add_argument("--pose-frame",type=int,default=0,help="供原生建模的重建帧，从 0 开始")
+    link.add_argument("--simulation",action="store_true",help="将输入标为仿真示例")
+    link.add_argument("--html",action="store_true",help="根据本地 MP4 生成互动复核页")
+    link.add_argument("--out",required=True,type=Path,help="新目录或空目录")
+    assembly = items.add_parser("linkage-cad",help="将六杆姿态建成原生装配，按需逐帧回验")
+    assembly.add_argument("input",type=Path,help="linkage 输出的 pose.json")
+    assembly.add_argument("--motion",type=Path,help="同次输出的 linkage.json，逐帧驱动并读取坐标")
+    assembly.add_argument("--out",type=Path,required=True,help="新目录或空目录")
+    assembly.add_argument("--version",type=int,default=2025,help="SOLIDWORKS 主版本，默认 2025")
     multi = items.add_parser("multiview",help="对齐正面与侧面、顶底面、背面照片，生成可编辑方案")
     for view,title in [("front","正面"),("back","背面"),("right","右面"),("left","左面"),
                        ("top","顶面"),("bottom","底面")]:
@@ -57,10 +83,32 @@ def cli():
             p.add_argument("--no-define",action="store_true",help="跳过自动约束，保留可编辑草图并标为需复核")
     args = parser.parse_args()
     from plan import read_json,prepare,require
+    if args.cmd=="openhand":
+        rerun.run_example(args)
+        return
+    if args.cmd=="grip-track":
+        from grip_track import track
+        track(args)
+        return
+    if args.cmd=="grip-drive":
+        from grip import drive
+        drive(args)
+        return
+    if args.cmd=="linkage-cad":
+        from linkage_cad import build_linkage
+        build_linkage(args.input,args.out,args.version,args.motion)
+        return
+    if args.cmd=="linkage":
+        from linkage import reconstruct
+        reconstruct(args)
+        if args.html:
+            from linkage_review import generate
+            generate(args.out/"linkage.json",args.input,args.out/"review.html")
+        return
     if args.cmd=="selftest":
-        import unittest,selftest,test_multiview,test_hull
+        import unittest,selftest,test_multiview,test_hull,test_linkage,test_grip_track,test_openhand
         suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(module)
-                                   for module in (selftest,test_multiview,test_hull))
+                                   for module in (selftest,test_multiview,test_hull,test_linkage,test_grip_track,test_openhand))
         if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
             sys.exit(1)
         return
@@ -79,8 +127,11 @@ def cli():
     if args.cmd=="doctor":
         import shapely,cv2,numpy,PIL,os
         print(sys.executable,"OpenCV",cv2.__version__,"Shapely",shapely.__version__,"NumPy",numpy.__version__,"Pillow",PIL.__version__)
+        from importlib.util import find_spec
+        for package,purpose in [("scipy","OpenHand 姿态拟合"),("OCP","OpenHand 彩色 STEP 与离散干涉")]:
+            print(purpose, package, "已找到" if find_spec(package) else "可选，未安装")
         if os.name != "nt":
-            print("离线模式，可用 trace、multiview、hull 和 check")
+            print("离线模式，可用 trace、multiview、hull、linkage、grip-track、grip-drive、check 和 openhand（需 SciPy）")
             return
         from native import backend_path
         print("backend",backend_path())

@@ -1,6 +1,44 @@
-# SOLIDWORKS 单图与多角度照片建模
+# SOLIDWORKS 图片与视频建模 Skill
 
-给 Codex 一张图或同一零件的多张照片，用 `$solidworks-from-image` 重建零件。技能会记录尺寸来源、估算项和待确认的结构，并输出视图供核对。支持手绘草图、工程图和三视图截图。
+用 `$solidworks-from-image` 从照片、工程图或三视图重建零件，从侧视标记视频拟合连杆，或跟踪手持实拍里的抓握动作。
+
+**[下载技能安装包](https://github.com/pengxiaoan/solidworks-from-image-skill/raw/refs/heads/main/dist/solidworks-from-image.zip)** · [安装](#安装) · [多角度照片重建](#多角度照片重建) · [六杆视频反推](solidworks-from-image/references/linkage.md) · [实拍运动迁移](solidworks-from-image/references/grip.md)
+
+## 复现六秒抓球视频中的机械手
+
+安装包内含 [OpenHand 原画幅实拍](solidworks-from-image/examples/openhand/OpenHand_Grab6s.mp4)和配套标注。安装后把下面的提示词发给 Codex。
+
+```text
+用 $solidworks-from-image 复现随包 OpenHand 抓球视频中的双推杆机械手。
+近节轴距暂定 70 mm，重算抓握和松开的动作，把模型叠回实拍核对两颗螺钉。
+生成交互回放和带颜色的 STEP。原生环境可用时，生成 SOLIDWORKS 零件和两套装配。
+```
+
+`openhand` 重算 180 帧姿态，生成 **35 种零件、139 个实例** 的抓握及张开参数。可选彩色 STEP 回读、逐帧干涉筛查、三维交互回放和 GLB 导出。两套原生装配固定定位。若需要可由配合驱动的模型，见下方六杆示例。
+
+本例使用该片的人工标注与描摹轮廓。换视频后需重新定位和建模，远侧与遮挡部分仍需实测确认。[运行命令和输出说明](solidworks-from-image/examples/openhand/README.md) · [原片来源及许可](solidworks-from-image/examples/openhand/OpenHand-LICENSE.txt)
+
+## 从视频反推六连杆仿生手指
+
+固定机位侧拍平面机构。在七个转轴和指尖贴洋红色圆点，用[本地首帧标注页](solidworks-from-image/references/linkage-seeds.html)按顺序点选并导出 `first.json`，再提供两固定轴的中心距。标注页需下载后在本机浏览器打开。
+
+```text
+用 $solidworks-from-image 读取随包的六杆仿真侧视视频和 first.json。固定轴距 20 mm。
+用前 4 秒拟合六杆，剩余 2 秒只给近节角度，核对指尖轨迹。
+输出交互复核页、原生带配合装配和 STEP，再让 SOLIDWORKS 逐帧验算。
+```
+
+`linkage` 离线导出轴距、轨迹、误差、建模姿态和可选交互页。`linkage-cad` 生成原生零件、装配与 STEP，可选逐帧驱动。当前支持[指定的平面六杆拓扑](solidworks-from-image/references/linkage.md)，不自动推断任意机构、三维深度或被遮挡的关节。仿真输入须加 `--simulation`。视频里的尺度误差、镜头畸变和标记偏心都可能影响实拍结果。
+
+## 用实拍抓球动作驱动已有模型
+
+手持拍摄时，在[四点标注页](solidworks-from-image/references/grip-anchors.html)打开等帧率视频，标出同一根手指的两个轴心和推杆上的两个基准点。导出关键帧，用 `grip-track` 做双向光流跟踪。把逐帧坐标交给 [grip-drive](solidworks-from-image/references/grip.md)，它会平滑相对投影角，按参考装配的张合范围输出逐帧驱动曲线。这个流程只迁移抓握节奏，无法确定原机械手的杆长或三维关节角。
+
+```text
+用 $solidworks-from-image 读取抓球原片及 anchors.json，跟踪四个点，核对 tracking.json。
+画面张开时按 0°、闭合时按 60°，
+映射到参考装配的 58° 至 117°。导出角度表并标出被限幅的帧。
+```
 
 ## 多角度照片重建
 
@@ -27,11 +65,12 @@
 请安装 https://github.com/pengxiaoan/solidworks-from-image-skill/tree/main/solidworks-from-image 里的 Skill。
 ```
 
-安装后重启 Codex。压缩包只包含本技能，运行环境按用途配置。
+安装后重启 Codex。压缩包内含技能和两段六秒示例。按用途配置运行环境。
 
 | 用途 | 环境 |
 | --- | --- |
 | 离线识别、参数检查和自测 | Python 3.11+、Pillow、NumPy、Shapely 2 和 OpenCV 4 或 5 |
+| OpenHand 整机示例 | 离线基础环境加 SciPy。彩色 STEP 与离散干涉另需 cadquery-ocp-novtk。生成[交互回放](solidworks-from-image/examples/openhand/viewer/README.md)另需 Node.js |
 | 原生建模和导出 | 上述环境、Windows、PowerShell 7、本机 SOLIDWORKS、可用的零件模板、pywin32、comtypes 及 [solidworks-automation](https://github.com/wzyn20051216/solidworks-automation-skill) 后端 |
 
 将后端放在与本技能同级的 `solidworks-automation` 文件夹，或把 `SW_AUTOMATION_HOME` 设为后端根目录。脚本默认使用后端的 Python 环境，可用 `SW_IMAGE_PYTHON` 指定解释器。[环境准备和运行说明](solidworks-from-image/references/run.md) 给出了安装依赖的命令。
@@ -55,7 +94,8 @@
 以下示例使用 PowerShell 7。前两步执行离线回归测试和示例法兰检查，最后一步检查本机原生建模环境。三步均无需启动 SOLIDWORKS。
 
 ```powershell
-$root = Join-Path $env:USERPROFILE '.codex\skills\solidworks-from-image'
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+$root = Join-Path $codexHome 'skills\solidworks-from-image'
 $swImage = Join-Path $root 'scripts\sw-image.ps1'
 & $swImage selftest
 & $swImage check "$root\references\flange.json" --out ".\flange-check"

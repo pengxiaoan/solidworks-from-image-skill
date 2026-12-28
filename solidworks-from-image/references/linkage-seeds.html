@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>六连杆 · 首帧标注</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#ebf1f5;font:16px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;color:#142e43}main{margin:24px auto;width:min(95%,1650px)}
+header{display:flex;gap:18px;align-items:center;background:#10293d;color:white;padding:0 3%;height:62px}header strong{font-size:22px;letter-spacing:.6px}#file{display:none}
+button,label{background:#fff;color:#12314a;cursor:pointer;border:1px solid #ccdbe5;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600}
+label{background:#203f55;color:#fff;border-color:#577389;margin-left:auto;font-size:15px}
+button:disabled{opacity:.42;cursor:default}button:not(:disabled):hover,label:hover{filter:brightness(.92)}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,25%);gap:18px}
+article,aside{border:1px solid #dae4eb;border-radius:14px;background:white;overflow:hidden}
+.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px}#frame{position:relative;background:#dfe8ed;overflow:hidden}
+video,canvas{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}canvas{position:absolute;inset:0;cursor:crosshair;touch-action:manipulation}
+#guide{font-weight:600;color:#007d85}aside{padding:18px 22px;display:flex;flex-direction:column;gap:10px}aside strong{font-size:20px}
+#rows{flex:1}.item{display:flex;align-items:center;padding:7px 0;border-bottom:1px solid #e9eff3;gap:12px}.item b{display:inline-grid;place-items:center;background:#e9f0f4;width:29px;height:29px;border-radius:50%}.item.done b{background:#0a828a;color:white}.item.now b{background:#ed8c2a;color:#fff}.item small{margin-left:auto;color:#567086;font-variant-numeric:tabular-nums}.muted{color:#547083;font-size:14px}
+#save{background:#007e86;color:white;border:0}footer{justify-content:flex-start}footer span{margin-left:auto}h3{margin:0 0 6px;font-size:17px}p{margin:0}
+.help{margin-top:18px;padding:18px 22px;color:#365169;font-size:15px}
+@media(max-width:850px){section{display:block}aside{margin-top:12px}.muted,#name{display:none}header{gap:5px}header strong{font-size:16px}footer,.bar{padding:12px;flex-wrap:wrap}main{margin:12px auto}label{padding:8px}#rows{display:grid;grid-template-columns:1fr 1fr;gap:6px}.item small{display:none}}
+</style>
+<header><strong>六连杆 · 首帧标注</strong><span id="name"></span><label>选择本地视频<input id="file" type="file" accept="video/*"></label></header>
+<main><section><article>
+<div class="bar"><strong id="guide">打开固定机位的侧视视频</strong><span class="muted" id="size">仅在本机处理</span></div>
+<div id="frame"><video muted playsinline preload="auto"></video><canvas width="1920" height="1080" aria-label="按顺序点击首帧的八个标记"></canvas></div>
+<footer><button id="undo">撤销</button><button id="reset">清空</button><span class="muted">点击洋红圆点中心 · 坐标原点在左上角</span></footer>
+</article><aside><strong id="count">标记点</strong><div id="rows"></div><button id="save">导出 first.json</button></aside></section>
+<article class="help"><h3>如何区分关节</h3><p>基座 AB 固定。近节连接 A、C、F，中节连接 C、D、E，末节连接 E、G、T。两根拉杆分别连接 B 与 D、F 与 G。T 是固定在末节上的指尖标记。导出后另提供 A、B 轴心间距（毫米）。</p></article></main>
+<script>
+const el=id=>document.getElementById(id), vid=document.querySelector('video'),cv=document.querySelector('canvas'),g=cv.getContext('2d'),ids='ABCDEFGT';
+const labels=['近节固定轴','拉杆固定轴','第一指间轴','中节拉杆轴','第二指间轴','近节拉杆轴','末节拉杆轴','指尖标记'];
+let coords=[],ready=false,src;
+function paint(){
+ const n=coords.length,s=cv.width/1920;g.clearRect(0,0,cv.width,cv.height);
+ el('count').textContent='标记点　'+n+' / 8';
+ el('rows').replaceChildren(...labels.map((label,i)=>{
+  const item=document.createElement('div');item.className='item '+(i<n?'done':i===n?'now':'');
+  item.innerHTML='<b>'+ids[i]+'</b>'+label+'<small>'+(i<n?coords[i].map(Math.round).join(', '):'—')+'</small>';return item
+ }));
+ el('undo').disabled=el('reset').disabled=!n;el('save').disabled=n!==8;
+ if(!ready)return;
+ el('guide').textContent=n<8?'请标记 '+ids[n]+'　'+labels[n]:'8 个标记已完成';
+ el('size').textContent=cv.width+' × '+cv.height+'　首帧';
+ g.save();g.scale(s,s);g.lineCap='round';
+ for(let path of ['AB','AC','CF','FA','CD','DE','EC','BD','FG','EG','GT','TE']){
+  let [a,b]=[...path].map(k=>coords[ids.indexOf(k)]);if(!a||!b)continue;
+  g.beginPath();g.moveTo(a[0]/s,a[1]/s);g.lineTo(b[0]/s,b[1]/s);
+  g.strokeStyle='#162f45aa';g.lineWidth=10;g.stroke();g.strokeStyle=['FG','BD'].includes(path)?'#ffab32':'#53e6ea';g.lineWidth=5;g.stroke()
+ }
+ for(let [i,[x,y]] of coords.entries()){
+  x/=s;y/=s;g.beginPath();g.arc(x,y,18,0,Math.PI*2);g.fillStyle='#0f293d';g.fill();g.strokeStyle='#fff';g.lineWidth=4;g.stroke();
+  g.fillStyle='#fff';g.font='bold 24px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(ids[i],x,y+1);
+ }
+ g.restore()
+}
+el('file').onchange=()=>{
+ const file=el('file').files[0];if(!file)return;ready=false;coords=[];paint();el('guide').textContent='读取首帧…';
+ if(src)URL.revokeObjectURL(src);vid.src=src=URL.createObjectURL(file);el('name').textContent=file.name
+};
+vid.onloadeddata=()=>{
+ cv.width=vid.videoWidth;cv.height=vid.videoHeight;
+ cv.style.aspectRatio=vid.style.aspectRatio=cv.width+'/'+cv.height;ready=true;paint()
+};
+vid.onerror=()=>{ready=false;el('guide').textContent='暂不支持这种视频，请选用 H.264 MP4'};
+cv.onclick=e=>{
+ if(!ready||coords.length>=8)return;const box=cv.getBoundingClientRect();
+ const x=Math.floor((e.clientX-box.left)*cv.width/box.width),y=Math.floor((e.clientY-box.top)*cv.height/box.height);
+ if(coords.some(([a,b])=>Math.hypot(x-a,y-b)<5))return;
+ coords.push([x,y]);paint()
+};
+el('undo').onclick=()=>{coords.pop();paint()};el('reset').onclick=()=>{coords=[];paint()};
+el('save').onclick=()=>{
+ if(coords.length!==8)return;let blob=new Blob([JSON.stringify(Object.fromEntries(coords.map((p,i)=>[ids[i],p])),null,2)],{type:'application/json'});
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='first.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};paint()
+</script></html>

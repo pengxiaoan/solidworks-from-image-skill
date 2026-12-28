@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenHand · 抓球实拍整机重建</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#162e41;background:#f9fbfc;font:16px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{height:100dvh;display:grid;grid-template-rows:auto minmax(290px,1fr) auto;max-height:1900px}
+header,.row{display:flex;align-items:center;gap:22px}header,footer{padding:17px 4vw;background:white}
+header{border-bottom:1px solid #dce4ea}header h1{font-size:22px;letter-spacing:.2px;margin:0 auto 0 0}
+b{font-weight:650}header em{font-style:normal;font-weight:750;color:#007d81;margin-right:20px;font-size:24px}
+button{border:1px solid #d7e2e7;background:#fff;border-radius:8px;padding:9px 20px;font:inherit;cursor:pointer;color:#173542}
+#play{color:white;background:#087c82;border-color:#00686c;min-width:125px}#play:hover{background:#006369}button:hover{background:#f2f8fb}
+#view{position:relative;overflow:hidden;background:radial-gradient(ellipse at 51% 38%,#e8eef3,#c4d2df 86%)}
+canvas{width:100%;height:100%;touch-action:none;cursor:grab;filter:drop-shadow(0 14px 12px #223e501e)}
+canvas:active{cursor:grabbing}
+.info,.help,.right{position:absolute;pointer-events:none}.info{left:4vw;top:28px;color:#465e6d}
+.info strong{display:block;color:#112d45;font-size:21px;margin-bottom:5px}.help{left:4vw;bottom:22px;color:#637887;font-size:14px}
+.right{top:24px;right:4vw;display:flex;flex-direction:column;align-items:flex-end;color:#456173;font-size:14px}
+.right b{font:600 26px/1.45 "Segoe UI",sans-serif;color:#087c82;font-variant-numeric:tabular-nums}.right b+b{margin-top:12px}
+input{accent-color:#058489;cursor:pointer;min-width:0;margin:0}#slide{flex:1}#spread{width:130px}
+#num{font-variant-numeric:tabular-nums;font-size:17px;font-weight:600;min-width:85px}
+label{display:flex;gap:11px;font-weight:600}
+footer{border-top:1px solid #dce4ea}footer small{display:block;color:#597385;margin-top:15px;font-size:14px}
+@media(max-width:800px){main{grid-template-rows:auto minmax(375px,1fr) auto}header,h1{gap:4px}header b,.help{display:none}header h1{font-size:16px}header em{font-size:18px;margin-right:7px}
+.row{flex-wrap:wrap;gap:14px}#slide{flex:1;min-width:70px}#play{min-width:77px}button{white-space:nowrap;padding:7px 9px;font-size:14px}.info,.right{font-size:12px;top:15px}.info strong,.right b{font-size:15px}footer small{font-size:12px}label{width:100%}#spread{flex:1}}
+header{flex-wrap:wrap}header .actions{display:flex;gap:10px}
+#mode[aria-pressed="true"]{color:white;background:#087c82}
+#view canvas{display:block}#view.lock canvas{cursor:default}
+button:disabled,input:disabled{opacity:.6;cursor:default}
+#status{color:#953d27;font-weight:600}
+#status:empty{display:none}
+#clip{position:absolute;pointer-events:none}
+#view.lock canvas{position:relative;filter:none}
+.ring{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border:3px solid #ffc44a;border-radius:50%;box-shadow:0 0 0 2px #102e42,inset 0 0 0 1px #102e42}
+.ring::after{content:attr(id);position:absolute;bottom:100%;color:#ffdb7d;background:#12314a;font:600 13px/20px sans-serif;padding:0 5px;border-radius:4px}
+#view.lock .info,#view.lock .help,#view.lock .right{background:#f3f8fbeb;border-radius:7px;padding:6px 12px}
+label[hidden]{display:none}
+#mix{width:130px}
+@media(max-width:800px){#mix{flex:1}}
+@media(max-width:800px){header{row-gap:10px}header h1{flex-basis:100%}header .actions{gap:7px}#num{font-size:14px;min-width:70px}.info{max-width:65%}}
+</style>
+<main>
+<header>
+  <h1><em>OpenHand</em>抓球实拍整机重建</h1>
+  <b>35 种零件　139 个实例</b>
+  <div class="actions">
+    <button id="mode" aria-pressed="false">跟随手腕</button>
+    <button id="home">重置视角</button>
+    <button id="glb" title="导出当前帧未分解的机械手，单位为米">导出 GLB</button>
+  </div>
+</header>
+<section id="view">
+  <canvas aria-label="可旋转的机械手整机"></canvas>
+  <div class="ring" id="A" hidden></div><div class="ring" id="C" hidden></div>
+  <div class="info"><strong id="title">双指抓握</strong>实拍轨迹 · 6 秒 · 30 帧/秒</div>
+  <div class="right">近节方向<b id="angle"></b>末节方向<b id="angle2"></b></div>
+  <div id="help" class="help"></div>
+</section>
+<footer>
+  <div class="row">
+    <button id="play">播放抓握</button>
+    <input type="range" id="slide" value="66" min="0" max="179" step="1" aria-label="帧">
+    <span id="num"></span>
+    <label>分解查看<input type="range" id="spread" min="0" max="100" value="0"></label>
+    <label hidden>实拍<input type="range" id="mix" min="0" max="100" value="56" aria-label="模型不透明度">模型</label>
+  </div>
+  <small>近节轴距基准 <span id="length"></span> mm。角度以掌托前向为零，逆时针为正。远侧手指按同步估计，黑球为投影示意。来源 AleksaHeler / OpenHand。</small>
+  <small role="status" id="status">正在加载模型。请使用支持 WebGL 2 的浏览器。</small>
+</footer>
+</main>
+__BUNDLE__
+</html>

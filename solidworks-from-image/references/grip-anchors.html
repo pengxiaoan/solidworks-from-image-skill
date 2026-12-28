@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>抓握动作 · 四点标注</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#13324b;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,footer,.line,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#0e2336;color:white;padding:17px 4vw}h1{font-size:21px;margin:0 auto 0 0}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,26%);max-width:1520px;margin:24px auto;padding:0 2vw;gap:20px}
+article,aside{background:white;border:1px solid #d4dee6;border-radius:15px;overflow:hidden}
+aside{padding:20px}button,.file,input{padding:9px 13px;border:1px solid #c6d4df;border-radius:8px;font:inherit;background:white;color:#15354e;cursor:pointer}
+button:enabled:hover,.file:hover{background:#dff9fa;color:#006868}button:disabled,.disabled{opacity:.46;cursor:default}.primary{background:#007f82;border-color:#007f82;color:white;font-weight:650}
+input[type=file]{display:none}input[type=number]{width:89px;cursor:text;font-variant-numeric:tabular-nums}
+#stage{background:#102132;height:clamp(300px,63vh,900px);display:grid;place-items:center;position:relative;overflow:hidden}
+#guide{color:#bfd0de;margin:auto;padding:18px}video,canvas{position:absolute;width:100%;height:100%;object-fit:contain}canvas{cursor:crosshair;touch-action:manipulation}
+.line,.controls,footer{padding:15px 18px}.line{justify-content:space-between}#bar{width:100%;accent-color:#00868f;cursor:pointer;margin:0;padding:0}#status{font-size:14px;overflow-wrap:anywhere}
+#rows{display:grid;gap:8px;margin:12px 0}.row{display:flex;align-items:center;gap:9px;padding:7px;background:#f3f7fa;border-radius:7px}.row span{margin-left:auto;color:#5b7283;font-size:14px}.row.on{outline:2px solid #06828c}.row b{display:inline-grid;place-items:center;border-radius:50%;width:29px;height:29px;background:#ffbd54}.row:nth-child(n+3) b{background:#62e1df}
+p,small{color:#536c7f;font-size:14px}p{margin:10px 0 18px}#marks{max-height:145px;overflow:auto;border-block:1px solid #e0e8ee;padding:10px 0;margin:9px 0}
+#marks button{padding:4px 10px;font-size:14px;margin:3px}#marks .here{background:#0e3c56;color:white}#export{width:100%;margin-top:11px}
+footer{padding-top:0}#stamp{margin-left:auto;font-weight:600}strong{font-size:18px}#tips{color:#00646c;min-height:26px}
+@media(max-width:860px){main{grid-template-columns:auto}#stage{height:52vh}header{gap:6px}h1{font-size:17px;width:100%}.controls{gap:6px}button,.file,input{padding:7px 9px}}
+</style>
+<header><h1>抓握动作　/　四点标注</h1><label class="file primary">打开本地视频<input id="file" type="file" accept="video/*"></label><label class="file">导入已有标注<input id="import" type="file" accept=".json"></label></header>
+<main>
+<article>
+<div class="line"><b id="title">选择等帧率视频</b><span id="status">所有数据仅在本机处理</span></div>
+<div id="stage"><span id="guide">打开视频后，按 A、C、P、Q 的顺序点选四处基准</span><video muted playsinline preload="auto"></video><canvas aria-label="当前帧上的四点标注"></canvas></div>
+<div class="controls"><input type="range" id="bar" min="0" value="0" max="0" aria-label="按帧浏览">
+<button id="first">首帧</button><button id="prev">上一帧</button><input type="number" value="0" min="0" id="index" aria-label="从 0 开始的帧索引"><button id="next">下一帧</button><button id="last">末帧</button><span id="stamp"></span></div>
+<footer><button id="undo">撤销这帧的最后一点</button><button id="clear">清空这帧</button><span id="tips" role="status"></span></footer>
+</article>
+<aside>
+<div class="line" style="padding:0"><strong>视频帧率</strong><label><input id="fps" type="number" value="30" min=".1" step="any" max="1000"> fps</label></div>
+<p>请按原片填写帧率。先标首末两帧，再补充快速运动、运动换向和容易跟错的位置。帧索引从 0 开始。</p>
+<strong>同侧的四个点</strong><div id="rows"></div>
+<p>橙线沿近节指骨，青线沿推杆。始终选同一侧的相同特征。看不清点位时，请换用没有遮挡的连续片段。</p>
+<strong id="count">已标 0 帧</strong><div id="marks"></div>
+<small>每帧点满四点后自动暂存。点击帧号可以回看和修改。关闭页面前请导出，导入时需使用相同视频。</small>
+<button class="primary" id="export">导出 anchors.json</button>
+</aside>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),vd=document.querySelector('video'),cv=document.querySelector('canvas'),ctx=cv.getContext('2d');
+const ids='ACPQ',labels=['近节根部轴心','近节末端轴心','推杆后端基准','推杆前端基准'];
+let f=0,total=0,fps=30,url='',marks=new Map(),videoHash=null;
+const hint=s=>el('tips').textContent=s;
+const points=()=>marks.get(f)||[];
+const okPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=0&&p[0]<cv.width&&p[1]>=0&&p[1]<cv.height;
+const valid=()=>total>=5&&[0,total-1].every(i=>marks.get(i)?.length===4)&&[...marks.values()].every(a=>a.length===4);
+function paint(){
+ const ps=points(),n=ps.length,s=Math.max(.33,Math.max(cv.width,cv.height)/1280);
+ el('rows').replaceChildren(...labels.map((label,i)=>{
+   const div=document.createElement('div');div.className='row'+(n===i?' on':'');
+   div.innerHTML='<b>'+ids[i]+'</b>'+label+'<span>'+(ps[i]?ps[i].map(q=>q.toFixed(1)).join(', '):'—')+'</span>';return div;
+ }));
+ el('undo').disabled=el('clear').disabled=!n;el('export').disabled=!valid();
+ for(const name of ['bar','index','first','prev','next','last'])el(name).disabled=!total;
+ el('index').value=el('bar').value=f;
+ el('stamp').textContent=total?(f/fps).toFixed(3)+' s　/　共 '+total+' 帧':'';
+ el('status').textContent=total?cv.width+' × '+cv.height+'　帧索引 '+f:'所有数据仅在本机处理';
+ el('count').textContent='已完整标注 '+[...marks.values()].filter(v=>v.length===4).length+' 帧';
+ el('marks').replaceChildren(...[...marks.keys()].sort((a,b)=>a-b).map(i=>{
+   const b=document.createElement('button');b.textContent=i+(marks.get(i).length===4?'':' *');b.className=i===f?'here':'';b.onclick=()=>go(i);return b;
+ }));
+ ctx.clearRect(0,0,cv.width,cv.height);
+ if(!total)return;
+ ctx.lineCap='round';ctx.font='bold '+(16*s)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+ ps.forEach(([x,y],i)=>{
+   const col=i<2?'#ffbd54':'#62e1df';
+   if(i%2){ctx.beginPath();ctx.moveTo(...ps[i-1]);ctx.lineTo(x,y);ctx.lineWidth=8*s;ctx.strokeStyle='#092433';ctx.stroke();ctx.lineWidth=4*s;ctx.strokeStyle=col;ctx.stroke()}
+ });
+ ps.forEach(([x,y],i)=>{
+   ctx.beginPath();ctx.arc(x,y,13*s,0,2*Math.PI);ctx.fillStyle=i<2?'#ffbd54':'#62e1df';ctx.fill();ctx.lineWidth=2*s;ctx.strokeStyle='#0e2336';ctx.stroke();ctx.fillStyle='#0e2336';ctx.fillText(ids[i],x,y+s)
+ });
+}
+function go(index){
+ if(!total)return;
+ f=Math.max(0,Math.min(total-1,Math.round(index)||0));vd.currentTime=(f+.25)/fps;
+ hint(points().length===4?'本帧标注完成':'请标记 '+ids[points().length]);paint()
+}
+function reset(){
+ fps=Number(el('fps').value);
+ if(!(fps>0&&fps<=1000)){fps=30;el('fps').value=fps}
+ total=Math.round(vd.duration*fps);marks.clear();videoHash=null;
+ el('index').max=el('bar').max=total-1;go(0);
+}
+el('file').onchange=()=>{
+ const file=el('file').files[0];if(!file)return;
+ if(marks.size&&!confirm('重新打开会清除未导出的标注。继续打开？'))return;
+ total=0;marks.clear();paint();if(url)URL.revokeObjectURL(url);
+ vd.src=url=URL.createObjectURL(file);el('title').textContent=file.name;
+};
+vd.onloadeddata=()=>{if(!Number.isFinite(vd.duration)||!vd.videoWidth)return;el('guide').hidden=true;cv.width=vd.videoWidth;cv.height=vd.videoHeight;reset()};
+vd.onerror=()=>{total=0;paint();hint('读取失败，请选用等帧率 H.264 MP4')};
+el('fps').onchange=()=>{if(!total)return;if(marks.size&&!confirm('改帧率会清除当前标注。继续修改？')){el('fps').value=fps;return}reset()};
+el('import').onchange=async()=>{
+ const input=el('import'),file=input.files[0];input.value='';if(!total)return hint('请先打开视频');
+ if(!file)return;
+ try{
+   const v=JSON.parse(await file.text());
+   if(v.width!==cv.width||v.height!==cv.height||v.frame_count!==total||Math.abs(v.fps-fps)>.001||!Array.isArray(v.anchors))throw Error('画幅、帧率或帧数与视频不符');
+   const temp=new Map();
+   for(const r of v.anchors){
+     const xy=[...ids].map(key=>r[key]);
+     if(!Number.isInteger(r.frame)||r.frame<0||r.frame>=total||temp.has(r.frame)||!xy.every(okPoint))throw Error('无效的标记或帧号');
+     temp.set(r.frame,xy)
+   }
+   if(marks.size&&!confirm('用导入的标注替换当前标注？'))return;
+   marks=temp;videoHash=v.video_sha256||null;go(0);hint('已导入 '+marks.size+' 帧')
+ }catch(e){hint(e.message)}
+};
+cv.onclick=e=>{
+ if(!total||vd.seeking)return;
+ const box=cv.getBoundingClientRect(),scale=Math.min(box.width/cv.width,box.height/cv.height);
+ const pt=[(e.clientX-box.left-box.width/2)/scale+cv.width/2,(e.clientY-box.top-box.height/2)/scale+cv.height/2].map(q=>Math.round(q*10)/10);
+ if(!okPoint(pt))return;
+ const a=points();if(a.length>=4)return;
+ if(a.length%2&&Math.hypot(...pt.map((x,j)=>x-a[a.length-1][j]))<4)return hint('两个点至少相隔 4 像素');
+ marks.set(f,[...a,pt]);paint();hint(a.length===3?'本帧标注完成':'请标记 '+ids[a.length+1])
+};
+el('undo').onclick=()=>{const a=points().slice(0,-1);if(a.length)marks.set(f,a);else marks.delete(f);paint();hint('请标记 '+ids[a.length])};
+el('clear').onclick=()=>{marks.delete(f);paint();hint('请标记 A')};
+el('bar').oninput=()=>go(+el('bar').value);el('index').onchange=()=>go(+el('index').value);
+for(const [id,next] of Object.entries({first:()=>0,prev:()=>f-1,next:()=>f+1,last:()=>total-1}))el(id).onclick=()=>go(next());
+el('export').onclick=()=>{
+ if(!valid())return;
+ const data={width:cv.width,height:cv.height,fps,frame_count:total};
+ if(videoHash)data.video_sha256=videoHash;
+ data.anchors=[...marks.keys()].sort((a,b)=>a-b).map(frame=>({frame,...Object.fromEntries([...ids].map((id,k)=>[id,marks.get(frame)[k]]))}));
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));link.download='anchors.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+};paint()
+</script></html>

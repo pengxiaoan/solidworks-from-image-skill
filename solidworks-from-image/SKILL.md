@@ -1,9 +1,18 @@
 ---
 name: solidworks-from-image
-description: "从单图、多角度实物照片、手绘草图、机械工程图或三视图重建 SOLIDWORKS 零件。用于正侧背面联合建模、环拍轮廓重建、图片逆向建模、image to SolidWorks 和改尺寸复建。可生成可编辑的 SLDPRT、STEP 和预览，或从已知方位角的照片生成参考 STL。"
+description: "从单图、多角度照片、草图、工程图或三视图重建 SOLIDWORKS 零件。支持环拍轮廓重建、侧视标记视频反推平面六连杆、手持实拍抓握轨迹跟踪和运动迁移、OpenHand 双推杆机械手整机示例、STEP 导出与装配复核。适用于 image to SolidWorks、仿生手指杆长拟合、运动回放和指尖验证。"
 ---
 
-# SOLIDWORKS 单图与多角度照片建模
+# SOLIDWORKS 图片与视频建模
+
+## 从视频还原机构
+
+视频任务按目标选择流程，按对应指南验收。分别说明实拍或仿真来源、观测量、假设和原生求解结果。
+
+- [整机重建与叠加复核](examples/openhand/README.md) 适合还原机械手外形和抓握动作。用户指定随包 OpenHand 实拍时，用 `openhand` 复算 180 帧姿态、抓握与张开两套固定装配，按需导出彩色 STEP、原生模型、交互回放与 GLB。用户提供文件时显式传入原片，由脚本核对来源。其他实拍须按指南重新识别几何和观测点，不以示例替换用户输入。
+
+- [六杆视频反推](references/linkage.md) 适合符合指定拓扑、有固定侧视、八个标记和实测轴距的机构。用 `linkage` 拟合杆长并留出尾段验证，需要原生装配时再用 `linkage-cad`。
+- [抓握运动迁移](references/grip.md) 适合把实拍张合节奏映射到已有参考装配。用[四点标注页](references/grip-anchors.html)和 `grip-track` 补全关键帧间的轨迹，已有轨迹则直接核对近节、推杆的四点及两组张合端点。用 `grip-drive` 输出角度表，报告限幅帧。不要据此推断实物尺寸或声称已完成 CAD 回放。
 
 用户只给一张图，也可以开始。由 Codex 看原图、解释设计意图和补全参数，再用本机脚本或合适的原生特征建模。默认交付可打开的 `.SLDPRT`、参数记录和实际模型预览。用户只要求方案或禁止启动软件时，止于对应步骤。
 
@@ -29,7 +38,8 @@ description: "从单图、多角度实物照片、手绘草图、机械工程图
 `$s` 指本技能所在目录。命令由代理执行。每次使用独立输出目录，先检查 `$LASTEXITCODE`，失败时根据报错修正来源或参数。不要改写原图、旧模型或用户打开的文档。
 
 ```powershell
-$s = Join-Path $env:USERPROFILE '.codex\skills\solidworks-from-image'
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+$s = Join-Path $codexHome 'skills\solidworks-from-image'
 $swImage = Join-Path $s 'scripts\sw-image.ps1'
 & $swImage doctor
 # 示例中的路径和尺寸只用于说明，用实际任务数据替换

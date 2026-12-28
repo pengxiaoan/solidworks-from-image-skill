@@ -4,9 +4,9 @@
 
 ## 环境
 
-- `& $swImage selftest` 在临时目录运行离线检查，覆盖单图识别、多视图标定、阶梯体、镜像孔位、环拍重投影、STL 拓扑和无效输入。不会启动 SOLIDWORKS。多张照片请先看 [多角度重建](multiview.md)。
+- `& $swImage selftest` 在临时目录运行离线检查，覆盖单图与多视图、环拍网格、六杆拟合、四点跟踪、抓握映射和整机示例的素材、比例及零件放置。不会启动 SOLIDWORKS。多张照片请先看 [多角度重建](multiview.md)。
 - `& $swImage doctor` 只检查依赖、COM 注册和已有进程。默认解释器是 `%LOCALAPPDATA%\Codex\solidworks\automation-venv\Scripts\python.exe`，可通过 `SW_IMAGE_PYTHON` 改为实际路径。原生后端查找同级 `solidworks-automation/scripts`，可用 `SW_AUTOMATION_HOME` 指向该技能的根目录。
-- 识别与离线校验需要 Python 3.11+、Pillow、NumPy、Shapely 2，`trace` 另需 OpenCV 4 或 5。原生步骤需要同桌面的 Windows SOLIDWORKS、零件模板、pywin32、comtypes 和上述后端。脚本不下载数据，不调用外部图像服务。已在本机 Python 3.12 和 SOLIDWORKS 2025 SP5 环境测试。
+- 离线基础环境需要 Python 3.11+、Pillow、NumPy、Shapely 2。图像识别、`linkage`、`grip-track` 和自测还需 OpenCV 4 或 5。整机姿态拟合另需 SciPy，彩色 STEP 与逐帧干涉另需 OCP，见 [OpenHand 示例](../examples/openhand/README.md)。原生步骤需要 Windows SOLIDWORKS、相应零件与装配模板、pywin32、comtypes 和上述后端。建模脚本不下载数据，不调用外部图像服务。
 - 若缺图像库，在获准使用的 Python 环境补齐即可。下面写到本技能读取的用户级专用目录。已装过的环境不必重复运行。不要把别的 Python 版本的二进制包混入该目录。
 
 ```powershell

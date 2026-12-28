@@ -1,0 +1,9 @@
+{
+  "name": "openhand-viewer",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.180.0"
+  }
+}
