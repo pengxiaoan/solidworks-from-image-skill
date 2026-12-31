@@ -1,4 +1,4 @@
 interface:
   display_name: "SOLIDWORKS 图片与视频建模"
-  short_description: "从单图或多视图建模，反推六杆运动、迁移抓握动作，复现实拍机械手示例"
+  short_description: "从照片建模、反推七缸星形机构和六杆运动、迁移抓握动作或复现实拍机械手"
   default_prompt: "用 $solidworks-from-image 分析所附图片或视频，选择适合的建模或运动验证流程，注明实测尺寸、估算部分和复核结果。"

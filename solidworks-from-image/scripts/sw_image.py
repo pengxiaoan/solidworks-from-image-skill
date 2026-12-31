@@ -5,10 +5,16 @@ import sys
 sys.dont_write_bytecode = True
 
 def cli():
-    parser = argparse.ArgumentParser(description="SOLIDWORKS 多视图建模、六杆反推与实拍抓握重建")
+    parser = argparse.ArgumentParser(description="SOLIDWORKS 图片建模、星形发动机动图反推与视频机构重建")
     items = parser.add_subparsers(dest="cmd",required=True)
     items.add_parser("doctor",help="检查环境，不启动 CAD")
     items.add_parser("selftest",help="离线识图、参数和几何回归检查")
+    radial = items.add_parser("radial",help="从正视七缸星形机构 GIF 反推销距，留出半圈验证")
+    radial.add_argument("input",type=Path,help="等角步进、旋转一周的七缸机构动图")
+    radial.add_argument("--crank-radius",type=float,required=True,help="指定曲柄半径 mm，作为标尺")
+    radial.add_argument("--pin-radius-px",type=float,default=3.5,help="黑色圆形标记半径，默认 3.5 像素")
+    radial.add_argument("--data-only",action="store_true",help="只导出 JSON 和 CSV，不依赖 ezdxf")
+    radial.add_argument("--out",required=True,type=Path,help="新目录或空目录")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"examples"/"openhand"))
     import rerun
     rerun.configure(items.add_parser("openhand",help="用随包实拍与标注复现双推杆机械手整机"))
@@ -83,6 +89,10 @@ def cli():
             p.add_argument("--no-define",action="store_true",help="跳过自动约束，保留可编辑草图并标为需复核")
     args = parser.parse_args()
     from plan import read_json,prepare,require
+    if args.cmd=="radial":
+        from radial import reconstruct
+        reconstruct(args)
+        return
     if args.cmd=="openhand":
         rerun.run_example(args)
         return
@@ -106,9 +116,9 @@ def cli():
             generate(args.out/"linkage.json",args.input,args.out/"review.html")
         return
     if args.cmd=="selftest":
-        import unittest,selftest,test_multiview,test_hull,test_linkage,test_grip_track,test_openhand
+        import unittest,selftest,test_multiview,test_hull,test_linkage,test_grip_track,test_openhand,test_radial
         suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(module)
-                                   for module in (selftest,test_multiview,test_hull,test_linkage,test_grip_track,test_openhand))
+                                   for module in (selftest,test_multiview,test_hull,test_linkage,test_grip_track,test_openhand,test_radial))
         if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
             sys.exit(1)
         return
@@ -128,10 +138,11 @@ def cli():
         import shapely,cv2,numpy,PIL,os
         print(sys.executable,"OpenCV",cv2.__version__,"Shapely",shapely.__version__,"NumPy",numpy.__version__,"Pillow",PIL.__version__)
         from importlib.util import find_spec
-        for package,purpose in [("scipy","OpenHand 姿态拟合"),("OCP","OpenHand 彩色 STEP 与离散干涉")]:
+        for package,purpose in [("scipy","OpenHand 姿态拟合"),("OCP","OpenHand 彩色 STEP 与离散干涉"),
+                                ("ezdxf","星形机构 DXF 与交互复核")]:
             print(purpose, package, "已找到" if find_spec(package) else "可选，未安装")
         if os.name != "nt":
-            print("离线模式，可用 trace、multiview、hull、linkage、grip-track、grip-drive、check 和 openhand（需 SciPy）")
+            print("离线模式，可用 trace、multiview、hull、radial、linkage、grip-track、grip-drive、check 和 openhand（需 SciPy）")
             return
         from native import backend_path
         print("backend",backend_path())

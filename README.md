@@ -1,8 +1,20 @@
 # SOLIDWORKS 图片与视频建模 Skill
 
-用 `$solidworks-from-image` 从照片、工程图或三视图重建零件，从侧视标记视频拟合连杆，或跟踪手持实拍里的抓握动作。
+用 `$solidworks-from-image` 从照片、工程图或三视图重建零件，从七缸正视动图或侧视标记视频拟合连杆，或跟踪手持实拍里的抓握动作。
 
-**[下载技能安装包](https://github.com/pengxiaoan/solidworks-from-image-skill/raw/refs/heads/main/dist/solidworks-from-image.zip)** · [安装](#安装) · [多角度照片重建](#多角度照片重建) · [六杆视频反推](solidworks-from-image/references/linkage.md) · [实拍运动迁移](solidworks-from-image/references/grip.md)
+**[下载技能安装包](https://github.com/pengxiaoan/solidworks-from-image-skill/raw/refs/heads/main/dist/solidworks-from-image.zip)** · [安装](#安装) · [动图反推七缸机构](#用半圈动图反推七缸星形机构) · [多角度照片重建](#多角度照片重建) · [六杆视频反推](solidworks-from-image/references/linkage.md) · [实拍运动迁移](solidworks-from-image/references/grip.md)
+
+## 用半圈动图反推七缸星形机构
+
+安装后可以直接试运行[随包动图](solidworks-from-image/examples/radial/seven.gif)。这是固定正视的一主六副机构示意图，完整一圈，14 个销心可辨认。
+
+```text
+用 $solidworks-from-image 分析随包七缸动图，暂定曲柄半径 40 mm。
+用前半圈反推主杆和副杆的孔距，后半圈核对七个活塞销。
+对比等长直连和一主六副，导出 DXF、逐帧偏差表和交互复核页。
+```
+
+`radial` 每次从原图重新识别。示例的主、副杆孔距约为 100 和 84 mm，分销圆半径约为 16 mm。后半圈 60 帧的 420 个活塞销位置，平均偏差约 0.26 个原图像素。数值仅反映二维轨迹，毫米尺度依赖输入的曲柄半径。命令输出的 DXF 是建模参考，原生零件和装配另建。[运行命令与输入范围](solidworks-from-image/references/radial.md) · [原作者与许可](solidworks-from-image/examples/radial/CREDITS.md)
 
 ## 复现六秒抓球视频中的机械手
 
@@ -65,11 +77,12 @@
 请安装 https://github.com/pengxiaoan/solidworks-from-image-skill/tree/main/solidworks-from-image 里的 Skill。
 ```
 
-安装后重启 Codex。压缩包内含技能和两段六秒示例。按用途配置运行环境。
+安装后重启 Codex。压缩包内含技能、七缸原理动图和两段六秒示例。按用途配置运行环境。
 
 | 用途 | 环境 |
 | --- | --- |
 | 离线识别、参数检查和自测 | Python 3.11+、Pillow、NumPy、Shapely 2 和 OpenCV 4 或 5 |
+| 七缸机构动图 | 离线基础环境。DXF 和交互页另需 ezdxf 1.1+，只导出数据可用 `--data-only` |
 | OpenHand 整机示例 | 离线基础环境加 SciPy。彩色 STEP 与离散干涉另需 cadquery-ocp-novtk。生成[交互回放](solidworks-from-image/examples/openhand/viewer/README.md)另需 Node.js |
 | 原生建模和导出 | 上述环境、Windows、PowerShell 7、本机 SOLIDWORKS、可用的零件模板、pywin32、comtypes 及 [solidworks-automation](https://github.com/wzyn20051216/solidworks-automation-skill) 后端 |
 
